@@ -1,55 +1,54 @@
-# CampusConnect
+# Campus Connect – College Management System
 
-College management system for a **minor project**. One web portal for admin, faculty, and students.
+A web app for managing a college's students, faculty, courses, enrollments, attendance and departments. Built as a college minor project.
 
-## What it covers
+## Features
 
-- Role-based login (admin / faculty / student)
-- Student and faculty records
-- Course catalog
-- Attendance marking and student view
-- Marks / assessments
-- Campus notices
-- Dashboard with live counts
+- Dashboard with totals, recent enrollments and students per department
+- Add, edit, delete and search records; filter by status
+- Attendance marking per course and date, with students below 75% highlighted
+- Validation: unique emails and codes, no duplicate enrollments, linked records stay consistent
+- CSV export, plus JSON backup and restore
+- Works on desktop and mobile
 
-Data is stored in `server/data/db.json` (no MongoDB/MySQL required). Seed data is created on first run.
+## Technology
 
-## How to run
+HTML, CSS and plain JavaScript. No framework and no build step. Data is stored in the browser's `localStorage`.
 
-Node.js is required. This project used the local install at `C:\Users\uma\nodejs`.
+## Run it
 
-```bash
-cd C:\Users\uma\Project\CampusConnect
-set PATH=C:\Users\uma\nodejs;%PATH%
-npm install
-npm run install:all
-npm run dev
+Open `index.html` in a browser. To run the tests (needs Node.js):
+
 ```
-
-Then open **http://localhost:5173**
-
-API runs on **http://localhost:5000**
-
-## Demo accounts
-
-| Role    | Username | Password    |
-|---------|----------|-------------|
-| Admin   | admin    | admin123    |
-| Faculty | faculty  | faculty123  |
-| Student | student  | student123  |
+node --test
+```
 
 ## Project structure
 
-```
-CampusConnect/
-  client/     React + Vite frontend
-  server/     Express API
+| File | Purpose |
+| --- | --- |
+| `index.html` | Page layout and navigation |
+| `styles.css` | Styling and mobile layout |
+| `js/store.js` | Data layer: storage, validation, relationships |
+| `js/app.js` | Screens, forms, routing, export |
+| `test/store.test.js` | Tests for the data layer |
+
+## Data model
+
+```mermaid
+erDiagram
+  DEPARTMENT ||--o{ STUDENT : has
+  DEPARTMENT ||--o{ FACULTY : has
+  DEPARTMENT ||--o{ COURSE : offers
+  FACULTY |o--o{ COURSE : teaches
+  STUDENT ||--o{ ENROLLMENT : makes
+  COURSE ||--o{ ENROLLMENT : receives
+  STUDENT ||--o{ ATTENDANCE : has
+  COURSE ||--o{ ATTENDANCE : records
 ```
 
-## Suggested viva talking points
+## Limitations and future scope
 
-1. Three-tier idea: browser UI, REST API, JSON data store
-2. Authentication with session tokens
-3. Role checks so students cannot mark attendance
-4. Attendance percentage calculated from stored sessions
-5. Easy to swap JSON files for MySQL/Mongo later
+- Data is stored only in the browser it was entered in. It is not shared between users or devices.
+- There is no login or user roles.
+- Next steps: a server with a database (for example Node.js with PostgreSQL), admin / faculty / student logins, and marks reports.
