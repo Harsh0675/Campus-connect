@@ -55,7 +55,6 @@
       fields: [
         ['studentId', 'Student', 'select', opts('students', s => `${s.name} (${s.email})`), true],
         ['courseId', 'Course', 'select', opts('courses', c => `${c.code} – ${c.title}`), true],
-        ['grade', 'Grade', 'select', ['A', 'B', 'C', 'D', 'F']],
         ['status', 'Status', 'select', ['Enrolled', 'Completed', 'Dropped'], true]
       ],
       columns: [
@@ -89,6 +88,95 @@
     return `<div class="card scroll"><table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   }
 
+  /* ---------- Charts (plain HTML bars) ---------- */
+  function barChart(items, emptyText, max) {
+    if (!items.length) return `<p class="hint">${emptyText}</p>`;
+    const top = max || Math.max(...items.map(i => i[1]), 1);
+    return `<ul class="list">${items.map(([label, value, text]) =>
+      `<li><div><span>${esc(label)}</span><b>${text ?? value}</b></div><div class="bar"><i style="width:${value * 100 / top}%"></i></div></li>`).join('')}</ul>`;
+  }
+
+  function attendanceByCourse() {
+    return Store.all('courses').map(c => {
+      const rows = Store.all('attendance').filter(a => a.courseId === c.id);
+      if (!rows.length) return null;
+      const percent = Math.round(rows.filter(a => a.present).length * 100 / rows.length);
+      return [`${c.code} – ${c.title}`, percent, percent + '%'];
+    }).filter(Boolean);
+  }
+
+  function gradeCounts() {
+    const graded = Store.all('enrollments').filter(e => e.grade);
+    return graded.length ? ['A', 'B', 'C', 'D', 'F'].map(g => ['Grade ' + g, graded.filter(e => e.grade === g).length]) : [];
+  }
+
+  /* ---------- Marks ---------- */
+  function marks() {
+    const courses = Store.all('courses');
+    view.innerHTML = header('Marks', 'Internal out of 30, external out of 70. Grades are calculated.') + (courses.length ? `
+      <div class="toolbar"><select id="course" aria-label="Course">${courses.map(c => `<option value="${esc(c.id)}">${esc(c.code)} – ${esc(c.title)}</option>`).join('')}</select></div>
+      <div id="results"></div>` : '<div class="card empty">Add a course first.</div>');
+    if (!courses.length) return;
+    $('#course').onchange = marksSheet;
+    marksSheet();
+  }
+
+  function marksSheet() {
+    const courseId = $('#course').value;
+    const rows = Store.all('enrollments').filter(e => e.courseId === courseId && e.status !== 'Dropped').map(e => {
+      const m = Store.all('marks').find(r => r.courseId === courseId && r.studentId === e.studentId);
+      const input = (kind, max) => `<input class="score" type="number" min="0" max="${max}" data-kind="${kind}" value="${esc(m?.[kind])}" aria-label="${kind} marks">`;
+      return `<tr data-student="${esc(e.studentId)}"><td>${esc(nameOf('students', e.studentId))}</td><td>${input('internal', 30)}</td><td>${input('external', 70)}</td>
+        <td>${m ? m.internal + m.external : '—'}</td><td>${esc(e.grade || '—')}</td></tr>`;
+    });
+    $('#results').innerHTML = table(['Student', 'Internal', 'External', 'Total', 'Grade'], rows, 'No students are enrolled in this course.') +
+      (rows.length ? '<button class="btn primary" data-act="save-marks">Save marks</button>' : '');
+  }
+
+  function saveMarkSheet() {
+    const filled = [...view.querySelectorAll('tr[data-student]')]
+      .map(tr => ({ id: tr.dataset.student, internal: $('[data-kind=internal]', tr).value, external: $('[data-kind=external]', tr).value }))
+      .filter(r => r.internal !== '' || r.external !== '');
+    // Check every row first so a mistake does not leave the sheet half saved.
+    const bad = filled.find(r => r.internal === '' || r.external === '' || +r.internal < 0 || +r.internal > 30 || +r.external < 0 || +r.external > 70);
+    if (bad) return toast(`${nameOf('students', bad.id)}: enter internal 0-30 and external 0-70`);
+    filled.forEach(r => Store.saveMarks($('#course').value, r.id, r.internal, r.external));
+    marksSheet();
+    toast('Marks saved');
+  }
+
+  /* ---------- Printable reports ---------- */
+  function reports() {
+    const students = Store.all('students');
+    view.innerHTML = header('Reports', 'Print or save as PDF', '<button class="btn primary" data-act="print">Print report</button>') + `
+      <div class="toolbar">
+        <select id="kind" aria-label="Report"><option value="card">Student report card</option><option value="low">Attendance below 75%</option></select>
+        <select id="student" aria-label="Student">${students.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
+      </div><div id="results"></div>`;
+    $('#kind').onchange = $('#student').onchange = report;
+    report();
+  }
+
+  function report() {
+    const low = $('#kind').value === 'low';
+    $('#student').hidden = low;
+    const heading = title => `<div class="report-head"><h2>Campus Connect – ${title}</h2><p>Generated on ${today()}</p></div>`;
+    const percent = a => a.percent === null ? '—' : a.percent + '%';
+    if (low) {
+      const rows = Store.lowAttendance().map(r => `<tr><td>${esc(nameOf('students', r.studentId))}</td><td>${esc(nameOf('courses', r.courseId, 'title'))}</td><td>${r.present}/${r.total}</td><td class="low">${r.percent}%</td></tr>`);
+      $('#results').innerHTML = heading('Attendance below 75%') + table(['Student', 'Course', 'Classes attended', 'Attendance'], rows, 'No enrolled student is below 75%.');
+      return;
+    }
+    const student = Store.get('students', $('#student').value);
+    if (!student) { $('#results').innerHTML = '<div class="card empty">Add a student first.</div>'; return; }
+    const { rows, sgpa } = Store.result(student.id);
+    const body = rows.map(r => `<tr><td>${esc(r.course.code)}</td><td>${esc(r.course.title)}</td><td>${esc(r.course.credits)}</td><td>${r.internal ?? '—'}</td><td>${r.external ?? '—'}</td><td>${r.total ?? '—'}</td><td>${r.grade ?? '—'}</td><td>${percent(r.attendance)}</td></tr>`);
+    $('#results').innerHTML = heading('Report card') +
+      `<div class="card"><b>${esc(student.name)}</b><br>${esc(student.email)}<br>${esc(nameOf('departments', student.departmentId))}, year ${esc(student.year)}</div>` +
+      table(['Code', 'Course', 'Credits', 'Internal', 'External', 'Total', 'Grade', 'Attendance'], body, 'This student has no courses.') +
+      `<div class="card">SGPA: <b>${sgpa ?? 'not available'}</b></div>`;
+  }
+
   /* ---------- Dashboard ---------- */
   function dashboard() {
     const students = Store.all('students'), enrollments = Store.all('enrollments');
@@ -113,6 +201,10 @@
       <section class="two">
         <div class="card"><h2>Recent enrollments</h2><ul class="list">${recent || '<li>No enrollments yet</li>'}</ul></div>
         <div class="card"><h2>Students by department</h2><ul class="list">${bars || '<li>No departments yet</li>'}</ul></div>
+      </section>
+      <section class="two">
+        <div class="card"><h2>Attendance by course</h2>${barChart(attendanceByCourse(), 'No attendance marked yet', 100)}</div>
+        <div class="card"><h2>Grade distribution</h2>${barChart(gradeCounts(), 'No marks entered yet')}</div>
       </section>
       <div class="card"><b>${completed}</b> completed out of ${enrollments.length} total enrollments</div>`;
   }
@@ -235,8 +327,10 @@
     if (dialog.open) dialog.close();
     if (PAGES[name]) recordPage(name);
     else if (name === 'attendance') attendance();
+    else if (name === 'marks') marks();
+    else if (name === 'reports') reports();
     else dashboard();
-    document.querySelectorAll('nav a').forEach(a => a.classList.toggle('active', a.hash === '#/' + (PAGES[name] || name === 'attendance' ? name : 'dashboard')));
+    document.querySelectorAll('nav a').forEach(a => a.classList.toggle('active', a.hash === '#/' + (PAGES[name] || ['attendance', 'marks', 'reports'].includes(name) ? name : 'dashboard')));
     document.body.classList.remove('menu-open');
   }
 
@@ -247,6 +341,8 @@
     if (act === 'add') openForm(name);
     if (act === 'edit') openForm(name, Store.get(name, id));
     if (act === 'csv') exportCsv(name);
+    if (act === 'save-marks') saveMarkSheet();
+    if (act === 'print') window.print();
     if (act === 'sample') { Store.loadSample(); render(); toast('Sample data loaded'); }
     if (act === 'delete' && confirm('Delete this record? Linked enrollments and attendance are removed too.')) {
       try { Store.remove(name, id); renderRows(name); toast('Deleted'); }

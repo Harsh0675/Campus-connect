@@ -2,7 +2,9 @@
    Works in the browser (window.Store) and in Node (for tests). */
 (function (root) {
   const KEY = 'campus-connect-v1';
-  const TABLES = ['departments', 'faculty', 'students', 'courses', 'enrollments', 'attendance'];
+  const TABLES = ['departments', 'faculty', 'students', 'courses', 'enrollments', 'attendance', 'marks'];
+  const POINTS = { A: 10, B: 8, C: 6, D: 4, F: 0 };
+  const gradeFor = total => total >= 80 ? 'A' : total >= 65 ? 'B' : total >= 50 ? 'C' : total >= 40 ? 'D' : 'F';
 
   const empty = () => Object.fromEntries(TABLES.map(t => [t, []]));
   const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
@@ -13,7 +15,7 @@
     function load() {
       try {
         const saved = JSON.parse(storage.getItem(KEY));
-        if (saved && TABLES.every(t => Array.isArray(saved[t]))) return saved;
+        if (saved && Array.isArray(saved.students)) return { ...empty(), ...saved };
       } catch (e) { /* damaged data: start fresh */ }
       return empty();
     }
@@ -59,14 +61,20 @@
       if (table === 'students') {
         drop('enrollments', e => e.studentId !== id);
         drop('attendance', a => a.studentId !== id);
+        drop('marks', m => m.studentId !== id);
       }
       if (table === 'courses') {
         drop('enrollments', e => e.courseId !== id);
         drop('attendance', a => a.courseId !== id);
+        drop('marks', m => m.courseId !== id);
       }
       if (table === 'enrollments') {
         const e = get('enrollments', id);
-        if (e) drop('attendance', a => !(a.studentId === e.studentId && a.courseId === e.courseId));
+        if (e) {
+          const other = r => !(r.studentId === e.studentId && r.courseId === e.courseId);
+          drop('attendance', other);
+          drop('marks', other);
+        }
       }
       drop(table, r => r.id !== id);
       save();
@@ -87,7 +95,41 @@
       return { present, total: rows.length, percent: rows.length ? Math.round(present * 100 / rows.length) : null };
     }
 
+    // Internal is out of 30, external out of 70. The grade is copied to the enrollment.
+    function saveMarks(courseId, studentId, internal, external) {
+      const valid = (v, max) => String(v).trim() !== '' && Number(v) >= 0 && Number(v) <= max;
+      if (!valid(internal, 30) || !valid(external, 70)) throw new Error('Internal marks must be 0-30 and external 0-70.');
+      db.marks = db.marks.filter(m => !(m.courseId === courseId && m.studentId === studentId));
+      db.marks.push({ id: newId(), courseId, studentId, internal: Number(internal), external: Number(external) });
+      const e = db.enrollments.find(r => r.courseId === courseId && r.studentId === studentId);
+      if (e) e.grade = gradeFor(Number(internal) + Number(external));
+      save();
+    }
+
+    function result(studentId) {
+      const rows = db.enrollments.filter(e => e.studentId === studentId && e.status !== 'Dropped').map(e => {
+        const course = get('courses', e.courseId) || {};
+        const m = db.marks.find(r => r.studentId === studentId && r.courseId === e.courseId);
+        const total = m ? m.internal + m.external : null;
+        return { course, internal: m ? m.internal : null, external: m ? m.external : null, total,
+          grade: m ? gradeFor(total) : null, attendance: attendanceSummary(e.courseId, studentId) };
+      });
+      const graded = rows.filter(r => r.grade);
+      const credits = graded.reduce((n, r) => n + Number(r.course.credits || 0), 0);
+      const sgpa = credits ? (graded.reduce((n, r) => n + POINTS[r.grade] * Number(r.course.credits), 0) / credits).toFixed(2) : null;
+      return { rows, sgpa };
+    }
+
+    // Enrolled students below the limit, lowest first.
+    function lowAttendance(limit = 75) {
+      return db.enrollments.filter(e => e.status === 'Enrolled')
+        .map(e => ({ studentId: e.studentId, courseId: e.courseId, ...attendanceSummary(e.courseId, e.studentId) }))
+        .filter(r => r.total && r.percent < limit)
+        .sort((a, b) => a.percent - b.percent);
+    }
+
     function replaceAll(data) {
+      data = data && Array.isArray(data.students) ? { marks: [], ...data } : data;
       const valid = data && TABLES.every(t => Array.isArray(data[t]) && data[t].every(r => r && typeof r.id === 'string'));
       if (!valid) throw new Error('This file is not a Campus Connect backup.');
       db = Object.fromEntries(TABLES.map(t => [t, data[t]]));
@@ -109,12 +151,14 @@
       }));
       const c1 = put('courses', { title: 'Database Management Systems', code: 'CS301', credits: '4', departmentId: cs.id, facultyId: f1.id, description: 'Relational model, SQL and normalisation.' });
       const c2 = put('courses', { title: 'Digital Circuits', code: 'EC201', credits: '3', departmentId: ec.id, facultyId: f2.id, description: 'Logic gates and sequential circuits.' });
-      students.forEach((s, i) => put('enrollments', { studentId: s.id, courseId: i < 3 ? c1.id : c2.id, grade: i === 0 ? 'A' : '', status: i === 0 ? 'Completed' : 'Enrolled' }));
+      students.forEach((s, i) => put('enrollments', { studentId: s.id, courseId: i < 3 ? c1.id : c2.id, grade: '', status: i === 0 ? 'Completed' : 'Enrolled' }));
       ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'].forEach((d, i) =>
         markAttendance(c1.id, d, { [students[1].id]: true, [students[2].id]: i % 2 === 0 }));
+      [[0, c1, 27, 61], [1, c1, 24, 48], [2, c1, 19, 33], [3, c2, 22, 52]].forEach(([i, c, internal, external]) =>
+        saveMarks(c.id, students[i].id, internal, external));
     }
 
-    return { all, get, put, remove, markAttendance, attendanceSummary, replaceAll, clear, dump, loadSample };
+    return { all, get, put, remove, markAttendance, attendanceSummary, saveMarks, result, lowAttendance, replaceAll, clear, dump, loadSample };
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = createStore;

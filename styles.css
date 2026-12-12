@@ -79,3 +79,15 @@ form label input, form label select, form label textarea { font-size: 15px; widt
   main { margin-left: 0; padding: 18px 14px; }
   #search { width: 100%; }
 }
+
+.score { width: 90px; }
+.hint { color: var(--muted); }
+.report-head { margin-bottom: 14px; }
+
+@media print {
+  aside, .topbar, .page-head, .toolbar, #toast, .btn { display: none !important; }
+  main { margin: 0; padding: 0; }
+  body { background: #fff; }
+  .scroll { overflow: visible; }
+  th, td { padding: 6px; }
+}

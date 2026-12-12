@@ -7,6 +7,9 @@ A web app for managing a college's students, faculty, courses, enrollments, atte
 - Dashboard with totals, recent enrollments and students per department
 - Add, edit, delete and search records; filter by status
 - Attendance marking per course and date, with students below 75% highlighted
+- Marks entry with automatic grades (A 80+, B 65+, C 50+, D 40+, else F) and credit-weighted SGPA
+- Dashboard charts for attendance and grades
+- Printable report card and low-attendance list
 - Validation: unique emails and codes, no duplicate enrollments, linked records stay consistent
 - CSV export, plus JSON backup and restore
 - Works on desktop and mobile
@@ -45,10 +48,12 @@ erDiagram
   COURSE ||--o{ ENROLLMENT : receives
   STUDENT ||--o{ ATTENDANCE : has
   COURSE ||--o{ ATTENDANCE : records
+  STUDENT ||--o{ MARKS : scores
+  COURSE ||--o{ MARKS : assesses
 ```
 
 ## Limitations and future scope
 
 - Data is stored only in the browser it was entered in. It is not shared between users or devices.
 - There is no login or user roles.
-- Next steps: a server with a database (for example Node.js with PostgreSQL), admin / faculty / student logins, and marks reports.
+- Next steps: a server with a database (for example Node.js with PostgreSQL), admin / faculty / student logins.

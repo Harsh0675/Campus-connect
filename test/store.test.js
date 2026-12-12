@@ -59,3 +59,32 @@ test('restore rejects files that are not backups', () => {
   s.replaceAll(backup);
   assert.equal(s.all('students').length, 4);
 });
+
+test('marks give a grade and a credit-weighted SGPA', () => {
+  const s = createStore(memory());
+  s.loadSample();
+  const student = s.all('students')[0];
+  assert.equal(s.result(student.id).rows[0].total, 88);
+  assert.equal(s.result(student.id).sgpa, '10.00');
+  const c2 = s.all('courses')[1];
+  s.put('enrollments', { studentId: student.id, courseId: c2.id, status: 'Enrolled' });
+  s.saveMarks(c2.id, student.id, 20, 35);
+  assert.equal(s.result(student.id).sgpa, '8.29'); // (10*4 + 6*3) / 7
+  assert.throws(() => s.saveMarks(c2.id, student.id, 31, 10), /0-30/);
+});
+
+test('low attendance list and removing marks with a course', () => {
+  const s = createStore(memory());
+  s.loadSample();
+  assert.deepEqual(s.lowAttendance().map(r => r.percent), [50]);
+  s.remove('courses', s.all('courses')[0].id);
+  assert.equal(s.all('marks').length, 1);
+});
+
+test('data saved before marks existed still loads', () => {
+  const storage = memory();
+  storage.setItem('campus-connect-v1', JSON.stringify({ departments: [], faculty: [], students: [{ id: 'x' }], courses: [], enrollments: [], attendance: [] }));
+  const s = createStore(storage);
+  assert.equal(s.all('students').length, 1);
+  assert.deepEqual(s.all('marks'), []);
+});
