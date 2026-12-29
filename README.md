@@ -45,8 +45,8 @@ Works on desktop and mobile.
 
 ## 📚 Project documents
 
-| Document | View | Edit |
-| --- | --- | --- |
+| Document | File |
+| --- | --- |
 | Project report | [Word](docs/Campus-Connect-Minor-Project-Report.docx) |
 | Presentation | [PowerPoint](docs/Campus-Connect-Minor-Project-Presentation.pptx) |
 
