@@ -88,3 +88,40 @@ test('data saved before marks existed still loads', () => {
   assert.equal(s.all('students').length, 1);
   assert.deepEqual(s.all('marks'), []);
 });
+
+test('an enrollment with marks or attendance cannot move to another student or course', () => {
+  const s = createStore(memory());
+  s.loadSample();
+  const e = s.all('enrollments')[0];
+  const course = s.all('courses')[1];
+  assert.throws(() => s.put('enrollments', { ...e, courseId: course.id }), /attendance or marks/);
+  assert.equal(s.get('enrollments', e.id).courseId, e.courseId);
+  s.put('enrollments', { ...e, status: 'Dropped' }); // other changes are still allowed
+  assert.equal(s.get('enrollments', e.id).status, 'Dropped');
+  const fresh = s.put('enrollments', { studentId: s.all('students')[1].id, courseId: course.id, status: 'Enrolled', grade: '' });
+  s.put('enrollments', { ...fresh, studentId: s.all('students')[2].id }); // no records yet, so allowed
+});
+
+test('damaged saved data is kept, not overwritten', () => {
+  const storage = memory();
+  storage.setItem('campus-connect-v1', '{broken');
+  const s = createStore(storage);
+  assert.equal(s.damaged, true);
+  s.put('departments', { name: 'Civil', code: 'CE' });
+  assert.equal(storage.getItem('campus-connect-v1-damaged'), '{broken');
+  assert.equal(createStore(memory()).damaged, false);
+});
+
+test('restore rejects a backup with links to missing records', () => {
+  const s = createStore(memory());
+  s.loadSample();
+  const good = s.dump();
+  for (const [table, field] of [['students', 'departmentId'], ['courses', 'facultyId'], ['enrollments', 'courseId'], ['marks', 'studentId']]) {
+    const bad = JSON.parse(JSON.stringify(good));
+    bad[table][0][field] = 'missing';
+    assert.throws(() => s.replaceAll(bad), /missing records/, `${table}.${field}`);
+  }
+  assert.deepEqual(s.dump(), good);
+  good.courses[0].facultyId = ''; // a course without a teacher is valid
+  s.replaceAll(good);
+});

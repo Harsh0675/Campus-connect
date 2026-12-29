@@ -196,6 +196,7 @@
     const isEmpty = !students.length && !Store.all('departments').length;
 
     view.innerHTML = header('Dashboard', 'Overview of your college at a glance') +
+      (Store.damaged ? '<div class="card low" role="alert">Saved data could not be read, so the app started empty. A copy of the old data was kept. Restore a backup to get your records back.</div>' : '') +
       (isEmpty ? `<div class="card welcome"><p>No records yet. Load sample data to try the app, or start by adding a department.</p><button class="btn primary" data-act="sample">Load sample data</button></div>` : '') +
       `<section class="stats">${stats.map(([label, n]) => `<div class="card stat"><b>${n}</b><span>${label}</span></div>`).join('')}</section>
       <section class="two">

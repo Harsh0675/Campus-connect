@@ -10,13 +10,19 @@
   const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
   function createStore(storage) {
+    let damaged = false;
     let db = load();
 
     function load() {
+      const raw = storage.getItem(KEY);
+      if (raw === null) return empty();
       try {
-        const saved = JSON.parse(storage.getItem(KEY));
+        const saved = JSON.parse(raw);
         if (saved && Array.isArray(saved.students)) return { ...empty(), ...saved };
-      } catch (e) { /* damaged data: start fresh */ }
+      } catch (e) { /* handled below */ }
+      // Unreadable data: keep a copy before the next save replaces it.
+      storage.setItem(KEY + '-damaged', raw);
+      damaged = true;
       return empty();
     }
 
@@ -31,6 +37,16 @@
       if ((table === 'students' || table === 'faculty') && clash(['email'])) return 'That email is already in use.';
       if ((table === 'departments' || table === 'courses') && clash(['code'])) return 'That code is already in use.';
       if (table === 'enrollments' && clash(['studentId', 'courseId'])) return 'This student is already enrolled in that course.';
+      if (table === 'enrollments') {
+        // Attendance and marks belong to the student and course pair, so the pair cannot change under them.
+        const old = get('enrollments', rec.id);
+        const moved = old && (old.studentId !== rec.studentId || old.courseId !== rec.courseId);
+        const used = t => db[t].some(r => r.studentId === old.studentId && r.courseId === old.courseId);
+        if (moved && (used('attendance') || used('marks'))) {
+          return 'This enrollment has attendance or marks. Delete it and add a new one instead.';
+        }
+        if (moved) rec.grade = '';
+      }
       return null;
     }
 
@@ -132,6 +148,12 @@
       data = data && Array.isArray(data.students) ? { marks: [], ...data } : data;
       const valid = data && TABLES.every(t => Array.isArray(data[t]) && data[t].every(r => r && typeof r.id === 'string'));
       if (!valid) throw new Error('This file is not a Campus Connect backup.');
+      const ids = t => new Set(data[t].map(r => r.id));
+      const [departments, faculty, students, courses] = ['departments', 'faculty', 'students', 'courses'].map(ids);
+      const linked = ['faculty', 'students', 'courses'].every(t => data[t].every(r => departments.has(r.departmentId))) &&
+        data.courses.every(c => !c.facultyId || faculty.has(c.facultyId)) &&
+        ['enrollments', 'attendance', 'marks'].every(t => data[t].every(r => students.has(r.studentId) && courses.has(r.courseId)));
+      if (!linked) throw new Error('This backup has records that point to missing records.');
       db = Object.fromEntries(TABLES.map(t => [t, data[t]]));
       save();
     }
@@ -158,7 +180,7 @@
         saveMarks(c.id, students[i].id, internal, external));
     }
 
-    return { all, get, put, remove, markAttendance, attendanceSummary, saveMarks, result, lowAttendance, replaceAll, clear, dump, loadSample };
+    return { damaged, all, get, put, remove, markAttendance, attendanceSummary, saveMarks, result, lowAttendance, replaceAll, clear, dump, loadSample };
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = createStore;
