@@ -13,7 +13,7 @@ Students, faculty, courses, attendance, marks and reports in one web app.
 
 ### [🚀 Open the live app](https://harsh0675.github.io/Campus-connect/)
 
-[📄 Report](docs/Campus-Connect-report.pdf) · [📊 Presentation](docs/Campus-Connect-presentation.pdf)
+[📄 Report](docs/Campus-Connect-Minor-Project-Report.docx) · [📊 Presentation](docs/Campus-Connect-Minor-Project-Presentation.pptx)
 
 </div>
 
@@ -47,8 +47,8 @@ Works on desktop and mobile.
 
 | Document | View | Edit |
 | --- | --- | --- |
-| Project report | [PDF](docs/Campus-Connect-report.pdf) | [Word](docs/Campus-Connect-report.docx) |
-| Presentation | [PDF](docs/Campus-Connect-presentation.pdf) | [PowerPoint](docs/Campus-Connect-presentation.pptx) |
+| Project report | [Word](docs/Campus-Connect-Minor-Project-Report.docx) |
+| Presentation | [PowerPoint](docs/Campus-Connect-Minor-Project-Presentation.pptx) |
 
 ## 🚀 Run it locally
 
